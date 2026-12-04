@@ -1,0 +1,187 @@
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+public class CaseStudy2 {
+
+    enum Status {
+        DRAFT, PLACED, PAID, SHIPPED, DELIVERED, CANCELLED
+    }
+
+    static class OrderLine {
+        String productId;
+        BigDecimal unitPrice;
+        int quantity;
+
+        OrderLine(String productId, BigDecimal unitPrice, int quantity) {
+            this.productId = productId;
+            this.unitPrice = unitPrice;
+            this.quantity = quantity;
+        }
+
+        BigDecimal total() {
+            return unitPrice.multiply(BigDecimal.valueOf(quantity));
+        }
+
+        void addQuantity(int q) {
+            quantity += q;
+        }
+    }
+
+    static class Order {
+        private final String orderId;
+        private Status status = Status.DRAFT;
+
+        private final Map<String, OrderLine> lines =
+                new LinkedHashMap<>();
+
+        private String trackingNumber;
+        private Instant shippedAt;
+
+        Order(String orderId) {
+            this.orderId = orderId;
+        }
+
+        private void requireStatus(Status expected) {
+            if (status != expected) {
+                throw new IllegalStateException(
+                    "Operation not allowed when order is " + status);
+            }
+        }
+
+        void addLine(String productId, BigDecimal price, int quantity) {
+            requireStatus(Status.DRAFT);
+
+            if (quantity <= 0 || price.signum() < 0) {
+                throw new IllegalArgumentException(
+                    "Invalid price or quantity");
+            }
+
+            if (lines.containsKey(productId)) {
+                lines.get(productId).addQuantity(quantity);
+            } else {
+                lines.put(productId,
+                    new OrderLine(productId, price, quantity));
+            }
+        }
+
+        BigDecimal total() {
+            BigDecimal sum = BigDecimal.ZERO;
+
+            for (OrderLine line : lines.values()) {
+                sum = sum.add(line.total());
+            }
+
+            return sum;
+        }
+
+        void place() {
+            requireStatus(Status.DRAFT);
+
+            if (lines.isEmpty()) {
+                throw new IllegalStateException(
+                    "Cannot place an empty order");
+            }
+
+            status = Status.PLACED;
+        }
+
+        void pay() {
+            requireStatus(Status.PLACED);
+            status = Status.PAID;
+        }
+
+        void ship(String tracking, Instant at) {
+            requireStatus(Status.PAID);
+
+            if (tracking == null || tracking.trim().isEmpty() || at == null) {
+                throw new IllegalArgumentException(
+                    "Tracking number and shipment date are required");
+            }
+
+            trackingNumber = tracking;
+            shippedAt = at;
+            status = Status.SHIPPED;
+        }
+
+        void deliver() {
+            requireStatus(Status.SHIPPED);
+            status = Status.DELIVERED;
+        }
+
+        void cancel() {
+            if (status != Status.DRAFT &&
+                status != Status.PLACED &&
+                status != Status.PAID) {
+
+                throw new IllegalStateException(
+                    "Only Draft, Placed or Paid orders can be cancelled");
+            }
+
+            status = Status.CANCELLED;
+        }
+
+        void display() {
+            System.out.println("Order ID: " + orderId);
+            System.out.println("Status: " + status);
+            System.out.println("Number of lines: " + lines.size());
+            System.out.println("Order Total: " + total());
+
+            if (status == Status.SHIPPED ||
+                status == Status.DELIVERED) {
+
+                System.out.println("Tracking Number: " + trackingNumber);
+                System.out.println("Shipped At: " + shippedAt);
+            }
+        }
+    }
+
+    public static void main(String[] args) {
+
+        Order order = new Order("O101");
+
+        order.addLine("P101", new BigDecimal("500.00"), 2);
+        order.addLine("P102", new BigDecimal("100.00"), 1);
+
+        System.out.println("ORDER MANAGEMENT SYSTEM");
+        System.out.println("-----------------------");
+
+        order.display();
+
+        order.place();
+        order.pay();
+
+        order.ship("TRK123",
+            Instant.parse("2026-12-04T10:00:00Z"));
+
+        System.out.println("\nAfter Shipping:");
+        order.display();
+
+        order.deliver();
+
+        System.out.println("\nFinal Status: " + Status.DELIVERED);
+
+        System.out.println("\nTesting Invalid Operation:");
+
+        Order cancelledOrder = new Order("O102");
+
+        cancelledOrder.addLine(
+            "P103", new BigDecimal("200.00"), 1);
+
+        cancelledOrder.place();
+        cancelledOrder.cancel();
+
+        try {
+            cancelledOrder.ship(
+                "TRK999",
+                Instant.parse("2026-12-04T11:00:00Z"));
+
+        } catch (IllegalStateException e) {
+            System.out.println(e.getMessage());
+        }
+
+        System.out.println("\nProgram Completed Successfully.");
+    }
+}
