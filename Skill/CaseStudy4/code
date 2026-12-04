@@ -1,0 +1,307 @@
+
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
+
+// Main Class
+public class HotelReservationApp {
+
+    public static void main(String[] args) {
+
+        Guest guest1 = new Guest("G101", "Rahul");
+        Guest guest2 = new Guest("G102", "Priya");
+
+        Room room1 = new Room("R101");
+
+        DateRange stay1 = new DateRange(
+            LocalDate.of(2026, 12, 10),
+            LocalDate.of(2026, 12, 15)
+        );
+
+        System.out.println("HOTEL RESERVATION SYSTEM");
+        System.out.println("------------------------");
+
+        // Creating reservation
+        Reservation reservation1 =
+            room1.reserve(guest1, stay1);
+
+        // Confirming reservation
+        try {
+    reservation1.confirm(null);
+} catch (IllegalArgumentException e) {
+    System.out.println("Payment Test: " + e.getMessage());
+}
+
+        System.out.println("Reservation Confirmed!");
+        System.out.println("Guest: " + guest1.getName());
+        System.out.println("Room: " + room1.getRoomId());
+        System.out.println("Check-in: " + stay1.getCheckIn());
+        System.out.println("Check-out: " + stay1.getCheckOut());
+
+        // Checking in
+        reservation1.checkIn();
+        System.out.println("Guest Checked In!");
+
+        // Checking out
+        reservation1.checkOut();
+        System.out.println("Guest Checked Out!");
+
+        System.out.println("Status: " + reservation1.getStatus());
+
+        // Testing overlapping reservation
+        System.out.println("\nTesting Room Availability:");
+
+        try {
+            DateRange stay2 = new DateRange(
+                LocalDate.of(2026, 12, 12),
+                LocalDate.of(2026, 12, 17)
+            );
+
+            room1.reserve(guest2, stay2);
+
+        } catch (IllegalStateException e) {
+            System.out.println(e.getMessage());
+        }
+
+        // Testing invalid dates
+        System.out.println("\nTesting Invalid Dates:");
+
+        try {
+            DateRange invalidStay = new DateRange(
+                LocalDate.of(2026, 12, 20),
+                LocalDate.of(2026, 12, 15)
+            );
+        } catch (IllegalArgumentException e) {
+            System.out.println(e.getMessage());
+        }
+    }
+}
+
+// DateRange Value Object
+class DateRange {
+
+    private final LocalDate checkIn;
+    private final LocalDate checkOut;
+
+    public DateRange(LocalDate checkIn, LocalDate checkOut) {
+
+        if (checkIn == null || checkOut == null) {
+            throw new IllegalArgumentException("Dates cannot be null");
+        }
+
+        if (!checkOut.isAfter(checkIn)) {
+            throw new IllegalArgumentException(
+                "Check-out must be after check-in"
+            );
+        }
+
+        this.checkIn = checkIn;
+        this.checkOut = checkOut;
+    }
+
+    public LocalDate getCheckIn() {
+        return checkIn;
+    }
+
+    public LocalDate getCheckOut() {
+        return checkOut;
+    }
+
+    public boolean overlaps(DateRange other) {
+        return checkIn.isBefore(other.checkOut)
+            && other.checkIn.isBefore(checkOut);
+    }
+}
+
+// Guest Entity
+class Guest {
+
+    private final String guestId;
+    private final String name;
+
+    public Guest(String guestId, String name) {
+        this.guestId = guestId;
+        this.name = name;
+    }
+
+    public String getName() {
+        return name;
+    }
+}
+
+// Room Entity
+class Room {
+
+    private final String roomId;
+    private final List<Reservation> reservations =
+        new ArrayList<>();
+
+    public Room(String roomId) {
+        this.roomId = roomId;
+    }
+
+    public String getRoomId() {
+        return roomId;
+    }
+
+    public synchronized Reservation reserve(
+            Guest guest, DateRange stay) {
+
+        for (Reservation r : reservations) {
+
+            if (r.getStatus() != ReservationStatus.CANCELLED) {
+
+                if (r.getStay().overlaps(stay)) {
+                    throw new IllegalStateException(
+                        "Room is not available for these dates!"
+                    );
+                }
+            }
+        }
+
+        Reservation reservation = new Reservation(
+            "RES" + (reservations.size() + 1),
+            guest, this, stay
+        );
+
+        reservations.add(reservation);
+        return reservation;
+    }
+}
+
+// Payment Guarantee Value Object
+class PaymentGuarantee {
+
+    private final String reference;
+
+    public PaymentGuarantee(String reference) {
+
+        if (reference == null || reference.trim().isEmpty()) {
+            throw new IllegalArgumentException(
+                "Payment guarantee is required"
+            );
+        }
+
+        this.reference = reference;
+    }
+}
+
+// Reservation Status
+enum ReservationStatus {
+    REQUESTED,
+    CONFIRMED,
+    CHECKED_IN,
+    COMPLETED,
+    CANCELLED
+}
+
+// Cancellation Policy
+class CancellationPolicy {
+
+    public double calculateRefund(DateRange stay, LocalDate today) {
+
+        long days = ChronoUnit.DAYS.between(
+            today, stay.getCheckIn()
+        );
+
+        if (days >= 7) {
+            return 100;
+        } else if (days >= 2) {
+            return 50;
+        } else {
+            return 0;
+        }
+    }
+}
+
+// Reservation Entity
+class Reservation {
+
+    private final String reservationId;
+    private final Guest guest;
+    private final Room room;
+    private final DateRange stay;
+
+    private ReservationStatus status;
+    private PaymentGuarantee guarantee;
+
+    public Reservation(String id, Guest guest,
+                        Room room, DateRange stay) {
+
+        this.reservationId = id;
+        this.guest = guest;
+        this.room = room;
+        this.stay = stay;
+        this.status = ReservationStatus.REQUESTED;
+    }
+
+    public void confirm(PaymentGuarantee guarantee) {
+
+        if (status != ReservationStatus.REQUESTED) {
+            throw new IllegalStateException(
+                "Reservation cannot be confirmed"
+            );
+        }
+
+        if (guarantee == null) {
+            throw new IllegalArgumentException(
+                "Payment guarantee is required"
+            );
+        }
+
+        this.guarantee = guarantee;
+        status = ReservationStatus.CONFIRMED;
+    }
+
+    public void checkIn() {
+
+        if (status != ReservationStatus.CONFIRMED) {
+            throw new IllegalStateException(
+                "Reservation must be confirmed first"
+            );
+        }
+
+        status = ReservationStatus.CHECKED_IN;
+    }
+
+    public void checkOut() {
+
+        if (status != ReservationStatus.CHECKED_IN) {
+            throw new IllegalStateException(
+                "Guest must check in first"
+            );
+        }
+
+        status = ReservationStatus.COMPLETED;
+    }
+
+    public double cancel(
+            LocalDate today, CancellationPolicy policy) {
+
+        if (status != ReservationStatus.REQUESTED &&
+            status != ReservationStatus.CONFIRMED) {
+
+            throw new IllegalStateException(
+                "Cancellation is not permitted"
+            );
+        }
+
+        double refund = 0;
+
+        if (status == ReservationStatus.CONFIRMED) {
+            refund = policy.calculateRefund(stay, today);
+        }
+
+        status = ReservationStatus.CANCELLED;
+        return refund;
+    }
+
+    public ReservationStatus getStatus() {
+        return status;
+    }
+
+    public DateRange getStay() {
+        return stay;
+    }
+}
